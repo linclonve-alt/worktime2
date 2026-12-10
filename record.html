@@ -89,7 +89,7 @@ function msg(t,bad){$('msg').textContent=t;$('msg').className='muted'+(bad?' err
 $('co').textContent=COMPANY;
 
 var cloud=false,sb=null;
-try{if(typeof supabase!=='undefined'&&SUPABASE_URL.indexOf('YOUR_')!==0){sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{storageKey:'sb-worker-session'}});cloud=true}}catch(e){}
+try{if(typeof supabase!=='undefined'&&SUPABASE_URL.indexOf('YOUR_')!==0){sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{storageKey:'sb-worker-session-'+SUPABASE_URL.split('//')[1].split('.')[0]}});cloud=true}}catch(e){}
 
 var name='',sortDir=-1;
 try{$('name').value=localStorage.getItem('rec_name')||'';$('ok').checked=localStorage.getItem('rec_ok')==='1'}catch(e){}
