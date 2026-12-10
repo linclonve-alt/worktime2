@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Admin</title>
+<meta name="claude:search" content="An admin dashboard for one worker's screen recordings. Pick a day, see storage and activity metrics, an active versus offline timeline, and a sortable file list with downloaded and deleted trace marks and scanned ticks, plus a cursor-based scan that counts submits versus reloads or skips on a scoreboard.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#f4f5f2;--panel:#fff;--ink:#1d2421;--muted:#66726b;--line:#d8ddd8;--accent:#1f6f54;--warn:#b4411f;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#141a17;--panel:#1d2521;--ink:#e6ece8;--muted:#92a099;--line:#2f3a35;--accent:#4cc79a;--warn:#ff8a5c}}
+:root[data-theme="dark"]{--bg:#141a17;--panel:#1d2521;--ink:#e6ece8;--muted:#92a099;--line:#2f3a35;--accent:#4cc79a;--warn:#ff8a5c}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Segoe UI",system-ui,sans-serif}
+main{max-width:1000px;margin:0 auto;padding:24px 16px 48px}
+h1{font:600 26px/1.2 Georgia,serif;margin:0}h2{font-size:17px;margin:0 0 8px}
+.top{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;margin-bottom:14px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:16px}
+label{display:block;font-size:14px;margin:8px 0 3px}
+input,button,select{font:inherit;color:var(--ink)}
+select,input[type=text],input[type=email],input[type=password],input[type=number],input[type=date]{padding:7px 9px;border:1px solid var(--line);border-radius:6px;background:var(--bg)}
+#login input{width:100%}
+button{padding:8px 16px;border-radius:6px;border:1px solid var(--accent);background:var(--accent);color:#fff;cursor:pointer;font-weight:600;margin:8px 8px 0 0}
+button.alt{background:var(--panel);color:var(--ink);border-color:var(--line);font-weight:400}
+button.on{border-color:var(--accent);outline:2px solid var(--accent)}
+button:disabled{opacity:.5;cursor:not-allowed}
+:is(input,button,th):focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.muted{color:var(--muted);font-size:14px}.err{color:var(--warn);font-size:14px}
+.day{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.day button{margin:0;padding:6px 12px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:16px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.card.wide{grid-column:span 2}@media (max-width:480px){.card.wide{grid-column:auto}}
+.card .k{font-size:13px;color:var(--muted)}.card .v{font:600 24px/1.2 Georgia,serif;margin:2px 0}.card .s{font-size:13px;color:var(--muted)}
+.card.hot .v{color:var(--warn)}
+.bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin-top:6px}.bar i{display:block;height:100%;background:var(--accent)}.bar.hi i{background:var(--warn)}
+#tl{width:100%;height:auto;display:block}#tl text{fill:var(--muted);font-size:12px}#tl .gl{stroke:var(--line)}#tl .ar{fill:var(--accent);opacity:.18}#tl .ln{fill:none;stroke:var(--accent);stroke-width:2}#tl .ms{fill:var(--accent)}#tl .mr{fill:var(--warn)}#tl .gap{fill:var(--warn);opacity:.28}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}.chips button{margin:0;padding:4px 12px}
+.scroll{overflow-x:auto;max-height:420px;overflow-y:auto}table{border-collapse:collapse;width:100%;font-size:14px}td,th{padding:5px 10px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+th.s{cursor:pointer;user-select:none}th.s:hover{color:var(--accent)}
+tr.gone td{color:var(--muted)}tr.gone td:nth-child(2){text-decoration:line-through}
+.tick{color:var(--accent);font-weight:700}.tag{font-size:13px}.tag.dl{color:var(--accent)}.tag.warn{color:var(--warn)}
+.res{font-size:14px}
+#st tr:not(:first-child):hover td{background:color-mix(in srgb,var(--accent) 8%,transparent)}#st tr.on td{background:color-mix(in srgb,var(--accent) 20%,transparent);font-weight:600}#st tr.on td:first-child{box-shadow:inset 4px 0 0 var(--accent)}#swl{margin:10px 0 0;font-size:14px}
+#bar{position:sticky;top:0;z-index:5;background:var(--panel);border:1px solid var(--accent);border-radius:10px;padding:10px 14px;margin-bottom:14px}.trk{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin-top:6px}#barFill{height:100%;width:0;background:var(--accent);transition:width .3s}#barFill.ind{width:35%;animation:sl 1.1s linear infinite}@keyframes sl{from{margin-left:-35%}to{margin-left:100%}}#bar button{margin:8px 0 0}
+@media (prefers-reduced-motion:reduce){#barFill.ind{animation:none}}
+</style>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+</head>
+<body>
+<main>
+<section class="panel" id="login" style="max-width:380px;margin:60px auto">
+  <h1>Admin sign in</h1>
+  <label for="em">Email</label><input type="email" id="em" autocomplete="username">
+  <label for="pw">Password</label><input type="password" id="pw" autocomplete="current-password">
+  <button id="signin">Sign in</button>
+  <p class="err" id="lerr"></p>
+</section>
+
+<div id="app" hidden>
+  <div id="bar" hidden><div id="barTxt"></div><div class="trk"><div id="barFill"></div></div><button class="alt" id="cancel" hidden>Cancel</button></div>
+  <div class="top">
+    <h1>Recordings <span class="muted" id="who"></span></h1>
+    <div class="day"><button class="alt" id="dprev" aria-label="Previous day">‹</button><input type="date" id="day" aria-label="Day"><button class="alt" id="dnext" aria-label="Next day">›</button><button class="alt" id="dtoday">Today</button><button class="alt" id="reload">Refresh</button><button class="alt" id="out">Sign out</button></div>
+  </div>
+
+  <div class="cards" id="cards"></div>
+
+  <section class="panel">
+    <h2>Active and offline</h2>
+    <svg id="tl" viewBox="0 0 900 150" role="img" aria-label="Timeline of when recording was active or offline"></svg>
+    <p class="muted" id="tlmsg"></p>
+  </section>
+
+  <section class="panel">
+    <h2>Files</h2>
+    <div class="chips" id="chips"></div>
+    <div class="scroll"><table id="ft"></table></div>
+    <button class="alt" id="seln">Select not downloaded</button><button class="alt" id="dl">Download selected</button><button class="alt" id="dd">Download and delete</button><button class="alt" id="del">Delete selected</button>
+    <button class="alt" id="bk">Save trace backup</button><button class="alt" id="rs">Restore trace</button><input type="file" id="rsf" accept=".json" hidden>
+    <p class="muted" id="fmsg">Deleted videos stay in this list as text, so you can check what you already downloaded.</p>
+  </section>
+
+  <section class="panel">
+    <h2>Auto scan: submitted vs reloaded/skipped</h2>
+    <p class="muted">The scan watches the cursor. When the output picture changes and the cursor was on the blue Submit button just before, that counts as 1 submit. When the output changes and the cursor was on the browser’s Refresh button, that counts as 1 reload/skip. If the cursor was on neither (for example the worker pressed F5), it is listed as unclear. The recording must show the browser’s toolbar, so the Refresh button is visible.</p>
+    <p class="muted"><b>Draw the button boxes tightly around each button.</b> The scan learns how each button normally looks in every video by itself, so it does not matter where the cursor is in the frame you mark on.</p>
+    <div id="roiList" aria-live="polite" style="margin:8px 0 4px"></div>
+    <label for="rk">What to mark next</label>
+    <select id="rk"><option value="pic">Task output (middle output picture)</option><option value="btn">Blue Submit button</option><option value="ref">Browser Refresh button (⟳ in the toolbar)</option></select>
+    <p class="muted" style="margin:10px 0 2px">Or mark on a full-screen screenshot instead of a video frame:</p>
+    <input type="file" id="shot" accept="image/*">
+    <label for="fat">Frame at (seconds into the recording)</label><input type="number" id="fat" value="2" min="0" style="max-width:120px">
+    <button class="alt" id="roiBtn">1. Load frame</button><span id="stepb" hidden><button class="alt" data-s="-5">-5 s</button><button class="alt" data-s="-0.2">-0.2 s</button><button class="alt" data-s="0.2">+0.2 s</button><button class="alt" data-s="5">+5 s</button></span>
+    <div id="roiBox" hidden style="position:relative;margin-top:8px;max-width:640px"><canvas id="roiCv" style="width:100%;display:block;cursor:crosshair"></canvas><div id="roiOv" style="position:absolute;inset:0;pointer-events:none"></div><div id="roiRect" style="position:absolute;border:2px solid var(--warn);pointer-events:none"></div></div>
+    <label for="thr">How easily should an output change be counted?</label>
+    <select id="thr"><option value="6" selected>Normal (recommended)</option><option value="3">Count small changes too</option><option value="12">Only count big changes</option></select>
+    <p class="muted" style="margin:2px 0 0">Leave on Normal. If the scan finds far too many events, pick “Only count big changes”. If it misses some, pick “Count small changes too”.</p>
+    <label for="spd">Scan speed</label>
+    <select id="spd"><option value="4" selected>Normal (recommended)</option><option value="2">Slow, most accurate</option><option value="8">Fast, may miss quick cursor moves</option></select>
+    <p class="muted" style="margin:2px 0 8px">Slower scans are less likely to miss a quick click.</p>
+    <button id="scan" disabled>2. Scan ticked recordings</button><button class="alt" id="ver" disabled>3. Double-check unclear ones with AI</button>
+    <div class="cards" id="score" style="margin:12px 0 4px"><div class="card"><div class="k">Submitted</div><div class="v" id="scS">0</div><div class="s">cursor on Submit + output changed</div></div><div class="card hot"><div class="k">Reloaded / skipped</div><div class="v" id="scR">0</div><div class="s">cursor on Refresh + output changed</div></div><div class="card"><div class="k">Unclear</div><div class="v" id="scU">0</div><div class="s">output changed, cursor on neither</div></div></div>
+    <p class="muted" id="sinfo"></p>
+    <div class="scroll"><table id="st"></table></div><div id="sw" style="max-width:640px"></div>
+  </section>
+</div>
+</main>
+<script>
+/* ===== Same values as record.html ===== */
+var SUPABASE_URL="https://nsvjyassusxuhkylqzzj.supabase.co";
+var SUPABASE_KEY="sb_publishable_-hLEizPvaMVsh1uICs9Rfg_0ICY0cRG";
+var LIMIT_MB=1024; // storage limit shown in the Storage card
+/* ====================================== */
+(function(){
+function $(i){return document.getElementById(i)}
+function pad(n){return n<10?'0'+n:''+n}
+function hm(d){return pad(d.getHours())+':'+pad(d.getMinutes())}
+function hms(d){return hm(d)+':'+pad(d.getSeconds())}
+function dk(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())}
+function mbOf(b){return b/1048576}
+function fmtMB(b){var m=mbOf(b);return m>=1000?(m/1024).toFixed(2)+' GB':m.toFixed(1)+' MB'}
+function fmtDur(s){if(s<60)return Math.round(s)+' s';var h=Math.floor(s/3600),m=Math.round(s%3600/60);if(m===60){h++;m=0}return h?h+' h '+m+' min':m+' min'}
+if(typeof supabase==='undefined'||SUPABASE_URL.indexOf('YOUR_')===0){$('lerr').textContent='Supabase is not set up. Check SUPABASE_URL and SUPABASE_KEY in this file.';return}
+var sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{storageKey:'sb-admin-session'}});
+var B='recordings',files=[],byName={},cbs=[],poll=null;
+var RX=/^(.+)_(\d{4})-(\d{2})-(\d{2})_(\d{2})-(\d{2})-(\d{2})_p(\d+)_d(\d+)\.webm$/;
+var day=dk(new Date()),sk='start',sd=-1,flt='all';
+
+/* ===== Trace: a text record of every recording, kept after the video is deleted ===== */
+var TK='rec_trace_v1',tr={};
+try{tr=JSON.parse(localStorage.getItem(TK)||'{}')}catch(e){tr={}}
+function saveTr(){try{localStorage.setItem(TK,JSON.stringify(tr))}catch(e){}}
+function inS(t){return!!byName[t.fn]}
+function rank(t){return inS(t)?(t.dlAt?1:0):2}
+function stText(t){
+  if(inS(t))return t.dlAt?['Downloaded '+hm(new Date(t.dlAt)),'dl']:['Stored','warn'];
+  if(t.ext&&!t.dlAt)return['Gone from storage','warn'];
+  return[(t.dlAt?'Downloaded '+hm(new Date(t.dlAt))+', deleted ':'Deleted '+(t.ext?'':'without download, '))+hm(new Date(t.delAt)),t.dlAt?'dl':'warn'];
+}
+
+/* ===== Sign in ===== */
+$('signin').addEventListener('click',function(){
+  $('lerr').textContent='';
+  sb.auth.signInWithPassword({email:$('em').value.trim(),password:$('pw').value}).then(function(r){
+    if(r.error)$('lerr').textContent='Sign in failed. Check the email and password.';
+  });
+});
+$('out').addEventListener('click',function(){sb.auth.signOut()});
+sb.auth.onAuthStateChange(function(evt,session){
+  var ok=!!session&&!(session.user&&session.user.is_anonymous);
+  $('login').hidden=ok;$('app').hidden=!ok;
+  clearInterval(poll);
+  if(ok){setTimeout(function(){load(false)},0);poll=setInterval(function(){load(true)},60000)}
+});
+$('reload').addEventListener('click',function(){load(false)});
+
+function msg(t){$('fmsg').textContent=t}
+function picked(){return cbs.filter(function(c){return c.cb.checked}).map(function(c){return c.f})}
+function load(auto){
+  if(auto&&picked().length)return;
+  sb.storage.from(B).list('',{limit:1000,sortBy:{column:'name',order:'asc'}}).then(function(r){
+    if(r.error)throw r.error;
+    var list=[],seen={},now=Date.now();
+    (r.data||[]).forEach(function(it){var m=it.name.match(RX);if(!m)return;
+      var f={name:it.name,worker:m[1].replace(/_/g,' '),start:new Date(+m[2],m[3]-1,+m[4],+m[5],+m[6],+m[7]),dur:+m[9],size:(it.metadata&&+it.metadata.size)||0};
+      list.push(f);seen[f.name]=1;
+      var t=tr[f.name]=tr[f.name]||{fn:f.name,start:+f.start,dur:f.dur,size:f.size};
+      if(f.size)t.size=f.size;if(t.delAt){delete t.delAt;delete t.ext}});
+    Object.keys(tr).forEach(function(k){var t=tr[k];if(!seen[k]&&!t.delAt){t.delAt=now;t.ext=1}});
+    files=list;byName={};files.forEach(function(f){byName[f.name]=f});
+    if(list.length)$('who').textContent=list[0].worker;
+    saveTr();draw();
+  }).catch(function(){$('fmsg').textContent='Could not load recordings. Check the storage policies and that you signed in with the admin email.'});
+}
+function urlOf(f){return sb.storage.from(B).createSignedUrl(f.name,3600).then(function(r){if(r.error)throw r.error;return r.data.signedUrl})}
+
+/* ===== Day metrics and timeline ===== */
+function ivs(dr){
+  var a=dr.map(function(t){return{a:t.start,b:t.start+t.dur*1000}}).sort(function(x,y){return x.a-y.a}),o=[];
+  a.forEach(function(g){var l=o[o.length-1];if(l&&g.a-l.b<=15000)l.b=Math.max(l.b,g.b);else o.push({a:g.a,b:g.b})});
+  return o;
+}
+function r1(n){return Math.round(n*10)/10}
+function metrics(dr,all){
+  var stored=files.reduce(function(a,f){return a+f.size},0),pct=stored/(LIMIT_MB*1048576)*100;
+  var dayB=dr.reduce(function(a,t){return a+(t.size||0)},0),iv=ivs(dr);
+  var act=iv.reduce(function(a,g){return a+g.b-g.a},0),span=iv.length?iv[iv.length-1].b-iv[0].a:0,off=span-act;
+  var longest=0;for(var i=1;i<iv.length;i++)longest=Math.max(longest,iv[i].a-iv[i-1].b);
+  var hrs=act/3600000,rate=hrs>0?mbOf(dayB)/hrs:0;
+  var todo=dr.filter(function(t){return inS(t)&&!t.dlAt}),todoB=todo.reduce(function(a,t){return a+(t.size||0)},0);
+  var sc=dr.filter(function(t){return t.sc}).length,ns=0,nr=0;dr.forEach(function(t){ns+=t.ns||0;nr+=t.nr||0});
+  var C=[
+   ['Storage used',fmtMB(stored),Math.round(pct)+'% of '+(LIMIT_MB/1024)+' GB limit','wide',pct],
+   ['Submitted / reloaded',ns+' / '+nr,ns+nr?Math.round(nr/(ns+nr)*100)+'% reloads':sc?'None found':'Not scanned yet',nr>ns?'hot':''],
+   ['Recorded this day',fmtMB(dayB),dr.length+' file'+(dr.length===1?'':'s'),''],
+   ['Active time',fmtDur(act/1000),iv.length?(span?Math.round(act/span*100):100)+'% of '+hm(new Date(iv[0].a))+' to '+hm(new Date(iv[iv.length-1].b)):'No recordings',''],
+   ['Offline time',fmtDur(off/1000),(iv.length>1?iv.length-1:0)+' gap'+(iv.length===2?'':'s')+(longest?', longest '+fmtDur(longest/1000):''),off>0?'hot':''],
+   ['Data rate',r1(rate)+' MB/h',rate?'8 h is about '+Math.round(rate*8)+' MB':'',''],
+   ['Still to download',todo.length+' file'+(todo.length===1?'':'s'),fmtMB(todoB)+' in storage',todo.length?'hot':''],
+   ['Scanned',sc+' of '+dr.length,dr.length-sc?(dr.length-sc)+' not scanned':'All scanned','']
+  ];
+  $('cards').innerHTML=C.map(function(c){return'<div class="card '+c[3]+'"><div class="k">'+c[0]+'</div><div class="v">'+c[1]+'</div><div class="s">'+c[2]+'</div>'+(c[4]!=null?'<div class="bar'+(c[4]>80?' hi':'')+'"><i style="width:'+Math.min(100,c[4])+'%"></i></div>':'')+'</div>'}).join('');
+}
+function timeline(dr){
+  var s=$('tl'),iv=ivs(dr);
+  if(!iv.length){s.innerHTML='';$('tlmsg').textContent='No recordings on this day.';return}
+  var d0=new Date(iv[0].a);d0.setMinutes(0,0,0);var x0=+d0,e=new Date(iv[iv.length-1].b);
+  if(e.getMinutes()||e.getSeconds())e.setHours(e.getHours()+1);e.setMinutes(0,0,0);var x1=Math.max(+e,x0+2*3600000);
+  var W=900,L=70,R=14,top=26,bot=104;
+  function X(t){return r1(L+(t-x0)/(x1-x0)*(W-L-R))}
+  var h='',p='M'+X(x0)+' '+bot,g=[],step=(x1-x0)/3600000>12?2:1;
+  for(var t=x0;t<=x1;t+=step*3600000){h+='<line class="gl" x1="'+X(t)+'" x2="'+X(t)+'" y1="'+top+'" y2="'+bot+'"/><text x="'+X(t)+'" y="124" text-anchor="middle">'+hm(new Date(t))+'</text>'}
+  h+='<text x="'+(L-8)+'" y="'+(top+4)+'" text-anchor="end">Active</text><text x="'+(L-8)+'" y="'+(bot+4)+'" text-anchor="end">Offline</text>';
+  iv.forEach(function(v,i){
+    if(i){var q=iv[i-1],w=Math.max(2,X(v.a)-X(q.b));g.push(hm(new Date(q.b))+' to '+hm(new Date(v.a))+' ('+fmtDur((v.a-q.b)/1000)+')');
+      h+='<rect class="gap" x="'+X(q.b)+'" y="'+top+'" width="'+w+'" height="'+(bot-top)+'"><title>Offline '+g[g.length-1]+'</title></rect>'}
+    p+=' L'+X(v.a)+' '+bot+' L'+X(v.a)+' '+top+' L'+X(v.b)+' '+top+' L'+X(v.b)+' '+bot;
+  });
+  p+=' L'+X(x1)+' '+bot;
+  var mk='';dr.forEach(function(t){(t.ev||[]).forEach(function(e){if(e[0]>=x0&&e[0]<=x1)mk+='<circle class="'+(e[1]==='s'?'ms':'mr')+'" cx="'+X(e[0])+'" cy="14" r="4"><title>'+(e[1]==='s'?'Submitted ':'Reload ')+hms(new Date(e[0]))+'</title></circle>'})});
+  s.innerHTML=h+'<path class="ar" d="'+p+' Z"/><path class="ln" d="'+p+'"/>'+mk;
+  $('tlmsg').textContent=(mk?'Green dots are submits, orange dots are reloads or skips. ':'')+(g.length?'Offline: '+g.slice(0,8).join(', ')+(g.length>8?' and '+(g.length-8)+' more':'')+'.':'No gaps. Recording stayed active the whole time.');
+}
+
+/* ===== File table ===== */
+var COLS=[['start','Started'],['dur','Length'],['size','Size'],['sc','Scanned'],['st','Status']];
+function val(t,k){return k==='start'?t.start:k==='dur'?t.dur:k==='size'?(t.size||0):k==='sc'?(t.sc?1:0):rank(t)}
+function draw(){
+  var keep={};cbs.forEach(function(c){if(c.cb.checked)keep[c.f.name]=1});
+  var dr=Object.keys(tr).map(function(k){return tr[k]}).filter(function(t){return dk(new Date(t.start))===day}).sort(function(a,b){return a.start-b.start});
+  $('day').value=day;metrics(dr,tr);timeline(dr);
+  var cnt={all:dr.length,todo:0,dl:0,del:0};
+  dr.forEach(function(t){if(inS(t)&&!t.dlAt)cnt.todo++;if(t.dlAt)cnt.dl++;if(!inS(t))cnt.del++});
+  var CH=[['all','All'],['todo','To download'],['dl','Downloaded'],['del','Deleted']];
+  $('chips').innerHTML='';CH.forEach(function(c){var b=document.createElement('button');b.className='alt'+(flt===c[0]?' on':'');b.textContent=c[1]+' '+cnt[c[0]];b.addEventListener('click',function(){flt=c[0];draw()});$('chips').appendChild(b)});
+  var list=dr.filter(function(t){return flt==='all'||(flt==='todo'?inS(t)&&!t.dlAt:flt==='dl'?!!t.dlAt:!inS(t))});
+  list.sort(function(a,b){return (val(a,sk)-val(b,sk))*sd||(a.start-b.start)*sd});
+  var t=$('ft');t.innerHTML='';cbs=[];
+  if(!list.length){t.innerHTML='<tr><td class="muted">No files for this day'+(flt==='all'?'.':' in this filter.')+'</td></tr>';return}
+  var hd=document.createElement('tr');hd.innerHTML='<th><input type="checkbox" id="all" aria-label="Select all"></th>';
+  COLS.forEach(function(c){var th=document.createElement('th');th.className='s';th.tabIndex=0;th.textContent=c[1]+(sk===c[0]?(sd>0?' ▲':' ▼'):'');
+    function go(){if(sk===c[0])sd=-sd;else{sk=c[0];sd=c[0]==='start'?-1:-1}draw()}
+    th.addEventListener('click',go);th.addEventListener('keydown',function(e){if(e.key==='Enter')go()});hd.appendChild(th)});
+  t.appendChild(hd);
+  list.forEach(function(x){
+    var d=new Date(x.start),tr_=document.createElement('tr'),td=document.createElement('td'),cb=document.createElement('input'),st=stText(x);
+    cb.type='checkbox';td.appendChild(cb);tr_.appendChild(td);
+    if(inS(x)){cbs.push({cb:cb,f:byName[x.fn]});if(keep[x.fn])cb.checked=true}else{cb.disabled=true;tr_.className='gone'}
+    var cells=[d.toLocaleDateString()+' - '+hms(d),fmtDur(x.dur),fmtMB(x.size||0),null,null];
+    cells.forEach(function(v,i){var c=document.createElement('td');
+      if(i===3){if(x.sc){c.innerHTML='<span class="tick" title="Scanned">✓</span> <span class="muted">'+(x.ns||0)+' sub, '+(x.nr||0)+' rl</span>'}else c.innerHTML='<span class="muted">-</span>'}
+      else if(i===4){c.innerHTML='<span class="tag '+st[1]+'"></span>';c.firstChild.textContent=st[0];if(x.delAt)c.title='Deleted '+new Date(x.delAt).toLocaleString()+(x.dlAt?', downloaded '+new Date(x.dlAt).toLocaleString():'')}
+      else c.textContent=v;tr_.appendChild(c)});
+    t.appendChild(tr_);
+  });
+  $('all').addEventListener('change',function(){var v=this.checked;cbs.forEach(function(c){c.cb.checked=v})});
+}
+$('day').addEventListener('change',function(){if(this.value){day=this.value;draw()}});
+function shift(n){var p=day.split('-'),d=new Date(+p[0],p[1]-1,+p[2]+n);day=dk(d);draw()}
+$('dprev').addEventListener('click',function(){shift(-1)});$('dnext').addEventListener('click',function(){shift(1)});
+$('dtoday').addEventListener('click',function(){day=dk(new Date());draw()});
+
+/* ===== Download and delete (marks the trace) ===== */
+function saveBlob(b,n){var a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=n;document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(a.href)},60000)}
+function dlOne(f){
+  return urlOf(f).then(function(url){
+    return fetch(url).then(function(r){if(!r.ok)throw 0;return r.blob()}).then(function(b){saveBlob(b,f.name);return true})
+      .catch(function(){window.open(url,'_blank');return false});
+  });
+}
+function dlAll(list){
+  var ok=[];
+  return list.reduce(function(c,f,i){return c.then(function(){msg('Downloading '+(i+1)+' of '+list.length+'…');return dlOne(f)}).then(function(r){if(r){ok.push(f);if(tr[f.name]){tr[f.name].dlAt=Date.now();saveTr()}}})},Promise.resolve()).then(function(){draw();return ok});
+}
+function delAll(list){
+  return sb.storage.from(B).remove(list.map(function(f){return f.name})).then(function(r){
+    if(r.error)throw r.error;
+    if(!r.data||r.data.length<list.length)throw 0;
+    var now=Date.now();list.forEach(function(f){if(tr[f.name])tr[f.name].delAt=now});saveTr();
+    msg('Deleted '+list.length+' file'+(list.length>1?'s':'')+'. They stay in the list as text.');return true;
+  }).catch(function(){msg('Some files could not be deleted. Check that the delete policy was added.');return false})
+    .then(function(ok){load(false);return ok});
+}
+$('seln').addEventListener('click',function(){var n=0;cbs.forEach(function(c){var v=!tr[c.f.name].dlAt;c.cb.checked=v;if(v)n++});msg(n+' not yet downloaded file'+(n===1?'':'s')+' selected.')});
+$('dl').addEventListener('click',function(){var p=picked();if(!p.length){msg('Select files first.');return}
+  dlAll(p).then(function(ok){msg(ok.length===p.length?'Downloaded '+ok.length+' files. Check your Downloads folder.':ok.length+' of '+p.length+' saved as files. The rest opened in a new tab because downloads are not enabled yet (see setup).')})});
+$('del').addEventListener('click',function(){var p=picked();if(!p.length){msg('Select files first.');return}
+  var nd=p.filter(function(f){return!tr[f.name].dlAt}).length;
+  if(confirm('Permanently delete '+p.length+' video(s) from storage?'+(nd?'\n\n'+nd+' of them were NOT downloaded yet.':'')+'\n\nThe text record stays in the list.'))delAll(p)});
+$('dd').addEventListener('click',function(){var p=picked();if(!p.length){msg('Select files first.');return}
+  if(!confirm('Download '+p.length+' file(s), then delete them from storage?'))return;
+  dlAll(p).then(function(ok){
+    if(!ok.length){msg('Nothing was saved, so nothing was deleted. Downloads are not enabled yet (see setup).');return}
+    msg('Saved '+ok.length+' of '+p.length+'. Deleting the saved ones…');delAll(ok)})});
+$('bk').addEventListener('click',function(){saveBlob(new Blob([JSON.stringify(tr,null,1)],{type:'application/json'}),'trace-'+dk(new Date())+'.json');msg('Trace backup saved.')});
+$('rs').addEventListener('click',function(){$('rsf').click()});
+$('rsf').addEventListener('change',function(){var f=this.files[0];if(!f)return;var rd=new FileReader();
+  rd.onload=function(){try{var o=JSON.parse(rd.result),n=0;Object.keys(o).forEach(function(k){if(!tr[k]||(o[k].delAt&&!tr[k].delAt)||(o[k].dlAt&&!tr[k].dlAt)){tr[k]=Object.assign({},tr[k],o[k]);n++}});saveTr();draw();msg('Restored '+n+' trace entr'+(n===1?'y':'ies')+'.')}catch(e){msg('That file is not a trace backup.')}};
+  rd.readAsText(f);this.value=''});
+
+/* ===== Progress bar ===== */
+var busy=false,cancel=false,hideT=null;
+function prog(t,p){var b=$('bar');clearTimeout(hideT);b.hidden=false;$('cancel').hidden=false;if(t!=null)$('barTxt').textContent=t;var f=$('barFill');if(p==null){f.className='ind'}else{f.className='';f.style.width=Math.max(2,Math.min(100,p))+'%'}}
+function progDone(t){$('barTxt').textContent=t;$('barFill').className='';$('barFill').style.width='100%';$('cancel').hidden=true;hideT=setTimeout(function(){$('bar').hidden=true},20000)}
+function lock(on){['roiBtn','scan','ver'].forEach(function(id){$(id).disabled=on});if(!on){$('scan').disabled=!rdy();$('ver').disabled=!evs.length}}
+$('cancel').addEventListener('click',function(){cancel=true;$('barTxt').textContent='Cancelling after the current step…'});
+var LBL={submitted:['Submitted','ok'],likely_reload:['Likely reload','bad'],not_on_task:['Not on task','bad'],uncertain:['Uncertain, watch the clip',''],error:['Analysis failed','bad'],checking:['Checking with AI…','']};
+
+/* ===== Video helpers ===== */
+function ready(v,cb){
+  v.addEventListener('loadedmetadata',function f(){
+    v.removeEventListener('loadedmetadata',f);
+    if(v.duration===Infinity){v.currentTime=1e101;v.addEventListener('timeupdate',function g(){v.removeEventListener('timeupdate',g);v.currentTime=0;cb()})}
+    else cb();
+  });
+}
+function frameAt(v,t){ // seek, then wait until that frame is really showing
+  return new Promise(function(res){var d=false;function fin(){if(d)return;d=true;res()}
+    if(Math.abs(v.currentTime-t)<0.05)t+=0.1;
+    v.addEventListener('seeked',function(){if(v.requestVideoFrameCallback)v.requestVideoFrameCallback(fin);else setTimeout(fin,400);setTimeout(fin,1500)},{once:true});
+    setTimeout(fin,20000);v.currentTime=t});
+}
+function seekTo(v,t){return new Promise(function(res){var d=false;function fin(){if(d)return;d=true;v.removeEventListener('seeked',fin);res()}v.addEventListener('seeked',fin);setTimeout(fin,8000);v.currentTime=t})}
+function grabFrames(v,at,dur,o0){
+  var out=[],offs=(o0||[-8,-5,-3,-1,1,3,6]).filter(function(o){var t=at+o;return t>=0&&t<=dur+1});
+  return offs.reduce(function(c,o){return c.then(function(){return seekTo(v,Math.max(0,at+o)).then(function(){
+    var w=Math.min(v.videoWidth||1280,1280),h=Math.round(w*(v.videoHeight||720)/(v.videoWidth||1280)),cv=document.createElement('canvas');
+    cv.width=w;cv.height=h;cv.getContext('2d').drawImage(v,0,0,w,h);
+    out.push({t:o,img:cv.toDataURL('image/jpeg',0.6).split(',')[1]});
+  })})},Promise.resolve()).then(function(){return out});
+}
+function loadVideo(f){
+  return urlOf(f).then(function(url){return new Promise(function(res,rej){
+    var v=document.createElement('video'),to=setTimeout(function(){rej(new Error('Video took too long to load'))},30000);
+    v.muted=true;v.crossOrigin='anonymous';v.preload='auto';
+    v.addEventListener('error',function(){clearTimeout(to);rej(new Error('Video failed to load'))});
+    ready(v,function(){clearTimeout(to);res(v)});v.src=url;
+  })});
+}
+function callBody(body){
+  return sb.functions.invoke('analyze',{body:body}).then(function(r){
+    if(r.error){
+      var c=r.error.context;
+      if(c&&c.json)return c.json().then(function(j){throw new Error(j.error||r.error.message)},function(){throw new Error(r.error.message)});
+      throw r.error;
+    }
+    if(r.data&&r.data.error)throw new Error(r.data.error);
+    return r.data;
+  });
+}
+
+/* ===== Auto scan by cursor: output changed + cursor on Submit = submit; output changed + cursor on browser Refresh = reload/skip ===== */
+var ROIS={},TPL={},evs=[],gx=document.createElement('canvas').getContext('2d',{willReadFrequently:true});
+try{var sv=JSON.parse(localStorage.getItem('rec_rois_cursor')||'{}');ROIS=sv.r||{};TPL=sv.t||{}}catch(e){}
+function saveRois(){try{localStorage.setItem('rec_rois_cursor',JSON.stringify({r:ROIS,t:TPL}))}catch(e){}}
+function rdy(){return!!(ROIS.pic&&ROIS.btn&&ROIS.ref)}
+var RN={pic:['Task output','#2f7de1'],btn:['Submit button','#1f9d55'],ref:['Refresh button','#d9822b']};
+function drawBoxes(){var o=$('roiOv');o.innerHTML='';Object.keys(ROIS).forEach(function(k){if(!RN[k])return;var b=ROIS[k],d=document.createElement('div'),l=document.createElement('span');
+  d.style.cssText='position:absolute;border:2px solid '+RN[k][1]+';left:'+b.x*100+'%;top:'+b.y*100+'%;width:'+b.w*100+'%;height:'+b.h*100+'%';
+  l.textContent=RN[k][0];l.style.cssText='position:absolute;top:-1.5em;left:-2px;font-size:12px;background:'+RN[k][1]+';color:#fff;padding:0 5px;white-space:nowrap';d.appendChild(l);o.appendChild(d)})}
+function roiList(){var L=$('roiList');L.innerHTML='';
+  ['pic','btn','ref'].forEach(function(k){var d=document.createElement('div'),sw=document.createElement('span'),t=document.createElement('span'),st=document.createElement('b');
+    d.style.cssText='display:flex;gap:10px;align-items:center;margin:4px 0;font-size:14px';
+    sw.style.cssText='width:12px;height:12px;border-radius:3px;background:'+RN[k][1];t.textContent=RN[k][0];t.style.minWidth='110px';
+    st.textContent=ROIS[k]?'✓ Saved':'Not set yet';st.style.color=ROIS[k]?'var(--accent)':'var(--muted)';
+    d.appendChild(sw);d.appendChild(t);d.appendChild(st);
+    if(ROIS[k]){var b=document.createElement('button');b.className='alt';b.textContent='Clear';b.style.cssText='margin:0;padding:2px 10px';
+      b.addEventListener('click',function(){delete ROIS[k];delete TPL[k];saveRois();$('scan').disabled=!rdy();roiMsg()});d.appendChild(b)}
+    L.appendChild(d)})}
+function roiMsg(){roiList();drawBoxes();var N={pic:'task output',btn:'Submit button',ref:'Refresh button'};$('sinfo').textContent='Saved: '+(Object.keys(N).filter(function(k){return ROIS[k]}).map(function(k){return N[k]}).join(', ')||'nothing yet')+'. '+(rdy()?'Ready to scan.':'Still needed: '+Object.keys(N).filter(function(k){return!ROIS[k]}).map(function(k){return N[k]}).join(', ')+'.')}
+$('scan').disabled=!rdy();roiMsg();
+function px(s,r,w,h){var W=s.videoWidth||s.width,H=s.videoHeight||s.height,c=gx.canvas;if(c.width!==w||c.height!==h){c.width=w;c.height=h}gx.drawImage(s,r.x*W,r.y*H,r.w*W,r.h*H,0,0,w,h);return gx.getImageData(0,0,w,h).data}
+function gray(s,r,w,h){var d=px(s,r,w,h),g=new Uint8Array(w*h);for(var i=0;i<w*h;i++)g[i]=(d[i*4]+d[i*4+1]+d[i*4+2])/3;return g}
+var curV=null,curF=null;
+function paintFrame(src,w,h,m){var c=$('roiCv');c.width=800;c.height=Math.round(800*h/w);c.getContext('2d').drawImage(src,0,0,c.width,c.height);$('roiBox').hidden=false;drawBoxes();$('sinfo').textContent=m}
+function showVid(v,f){paintFrame(v,v.videoWidth,v.videoHeight,'Showing the '+f.start.toLocaleTimeString()+' recording at second '+v.currentTime.toFixed(1)+' of '+f.dur+'. Use the step buttons to move, then drag a box for: '+$('rk').selectedOptions[0].text+'.');$('stepb').hidden=false}
+$('roiBtn').addEventListener('click',function(){
+  var p=picked();if(!p.length){$('sinfo').textContent='Tick a recording in the table first.';return}
+  var at=+$('fat').value||0;prog('Loading a frame from the video…',null);
+  loadVideo(p[0]).then(function(v){curV=v;curF=p[0];return frameAt(v,Math.min(at,Math.max(0,p[0].dur-0.5))).then(function(){showVid(v,p[0]);progDone('Frame ready.')})})
+   .catch(function(e){$('sinfo').textContent='Could not load: '+e.message;progDone('Could not load the video: '+e.message)});
+});
+$('stepb').addEventListener('click',function(e){var d=+e.target.dataset.s;if(!d||!curV)return;
+  frameAt(curV,Math.min(Math.max(0,curV.currentTime+d),Math.max(0,curF.dur-0.2))).then(function(){showVid(curV,curF)})});
+$('shot').addEventListener('change',function(){var f=this.files[0];if(!f)return;var im=new Image();
+  im.onload=function(){paintFrame(im,im.naturalWidth,im.naturalHeight,'Showing your screenshot. Drag a box for: '+$('rk').selectedOptions[0].text+'.');$('stepb').hidden=true;URL.revokeObjectURL(im.src)};
+  im.onerror=function(){$('sinfo').textContent='That file could not be opened as an image.'};im.src=URL.createObjectURL(f)});
+(function(){var c=$('roiCv'),r=$('roiRect'),a=null;
+  function pos(e){var b=c.getBoundingClientRect();return{x:Math.min(1,Math.max(0,(e.clientX-b.left)/b.width)),y:Math.min(1,Math.max(0,(e.clientY-b.top)/b.height))}}
+  function box(p){return{x:Math.min(a.x,p.x),y:Math.min(a.y,p.y),w:Math.abs(p.x-a.x),h:Math.abs(p.y-a.y)}}
+  function paint(b){r.style.left=b.x*100+'%';r.style.top=b.y*100+'%';r.style.width=b.w*100+'%';r.style.height=b.h*100+'%'}
+  c.addEventListener('pointerdown',function(e){a=pos(e);r.style.display='block';c.setPointerCapture(e.pointerId)});
+  c.addEventListener('pointermove',function(e){if(a)paint(box(pos(e)))});
+  c.addEventListener('pointerup',function(e){if(!a)return;var b=box(pos(e));a=null;
+    if(b.w>.005&&b.h>.005){var k=$('rk').value;ROIS[k]=b;paint(b);if(k!=='pic')TPL[k]=Array.prototype.slice.call(gray(c,b,32,16));saveRois();$('scan').disabled=!rdy();roiMsg();$('sinfo').textContent='Saved the '+RN[k][0]+' box. '+$('sinfo').textContent}else $('sinfo').textContent='That box was too small. Drag a bigger one.';r.style.display='none'});
+})();
+function boxSz(v,r){var W=Math.max(1,r.w*(v.videoWidth||1280)),H=Math.max(1,r.h*(v.videoHeight||720)),k=Math.min(1,Math.sqrt(4000/(W*H)));return{w:Math.max(8,Math.round(W*k)),h:Math.max(8,Math.round(H*k)),k:k}}
+function mkProbe(v,key){ // learns how the button normally looks in THIS video, then reports when a small cursor-sized part of it looks different
+  var z=boxSz(v,ROIS[key]),n=z.w*z.h,bg=null,seen=0,minC=Math.max(4,Math.round(25*z.k*z.k));
+  return function(){var d=px(v,ROIS[key],z.w,z.h),i,q,b,df,strong=0;
+    if(!bg){bg=new Float32Array(n*3);for(i=0;i<n;i++){bg[i*3]=d[i*4];bg[i*3+1]=d[i*4+1];bg[i*3+2]=d[i*4+2]}}
+    var fast=seen++<25;
+    for(i=0;i<n;i++){q=i*4;b=i*3;df=Math.abs(d[q]-bg[b])+Math.abs(d[q+1]-bg[b+1])+Math.abs(d[q+2]-bg[b+2]);
+      var a=fast?0.2:df>120?0.002:0.05;if(df>120)strong++;
+      bg[b]+=(d[q]-bg[b])*a;bg[b+1]+=(d[q+1]-bg[b+1])*a;bg[b+2]+=(d[q+2]-bg[b+2])*a}
+    return !fast&&strong>=minC&&strong/n<=0.5; // over half changed = the button vanished (page reloading), not a cursor
+  }
+}
+function scanFile(f,thr,cb){
+  return loadVideo(f).then(function(v){return new Promise(function(res,rej){
+    if(!v.requestVideoFrameCallback){rej(new Error('Use Chrome or Edge for scanning'));return}
+    var prev=null,lastChg=-9,lastT=-9,lastC=-9,lastCb=-9,chg=[],cur=[],fin=false,pS=null,pR=null;
+    function end(){if(fin)return;fin=true;v.pause();v.removeAttribute('src');v.load();
+      var out=[],anyS=cur.some(function(x){return x.s}),anyR=cur.some(function(x){return x.r});
+      chg.forEach(function(c){
+        var onS=-1,onR=-1;cur.forEach(function(x){if(x.t>=c.t-8&&x.t<=c.t+0.3){if(x.s)onS=x.t;if(x.r)onR=x.t}});
+        var k=onS<0&&onR<0?'unk':onS>onR?'sub':'rl',p=out[out.length-1]; // where the cursor was last decides it
+        if(p&&((p.k==='rl'&&c.t-p.t<8)||(p.k===k&&c.t-p.t<4)))return; // same reload still loading, not a new event
+        out.push({t:c.t,k:k,ds:onS<0?null:c.t-onS,dr:onR<0?null:c.t-onR});
+      });
+      out.warn=(!anyS?'never saw the cursor on Submit':'')+(!anyS&&!anyR?' or ':'')+(!anyR?'never saw the cursor on Refresh':'');
+      res(out);
+    }
+    function step(now,md){
+      var t=md.mediaTime;if(cancel){end();return}if(cb&&t-lastCb>=1){lastCb=t;cb(Math.min(1,t/(f.dur||1)))}
+      if(!pS){pS=mkProbe(v,'btn');pR=mkProbe(v,'ref')}
+      if(t-lastC>=0.2){lastC=t;cur.push({t:t,s:pS(),r:pR()})}
+      if(t-lastT>=0.5){lastT=t;
+        var g=gray(v,ROIS.pic,48,27);
+        if(prev){var s=0,i;for(i=0;i<1296;i++)s+=Math.abs(g[i]-prev[i]);s/=1296*255;if(s>thr&&t-lastChg>3){chg.push({t:t});lastChg=t}}
+        prev=g;
+      }
+      if(!fin)v.requestVideoFrameCallback(step);
+    }
+    v.addEventListener('ended',end);v.addEventListener('error',function(){rej(new Error('Video error'))});
+    var rate=+$('spd').value||4;setTimeout(end,(f.dur/rate+60)*1000);
+    v.currentTime=0;v.playbackRate=rate;v.requestVideoFrameCallback(step);v.play().catch(rej);
+  })});
+}
+function isSub(e){return e.v?e.v==='submitted':e.k==='sub'}
+function isRl(e){return e.v?(e.v==='likely_reload'||e.v==='not_on_task'):e.k==='rl'}
+function sum(pre){
+  var s=0,r=0,u=0;evs.forEach(function(e){if(isSub(e))s++;else if(isRl(e))r++;else u++});
+  $('scS').textContent=s;$('scR').textContent=r;$('scU').textContent=u;
+  $('sinfo').textContent=(pre||'')+s+' submitted | '+r+' reloaded/skipped'+(u?' | '+u+' unclear (watch them or check with AI)':'')+'.';
+}
+function fileMark(){ // keep each file's submit and reload times in the trace
+  var by={};evs.forEach(function(e){var b=by[e.f.name]=by[e.f.name]||{ev:[],ns:0,nr:0},m=+e.f.start+e.t*1000;
+    if(isSub(e)){b.ns++;b.ev.push([m,'s'])}else if(isRl(e)){b.nr++;b.ev.push([m,'r'])}});
+  Object.keys(by).forEach(function(k){if(tr[k]){tr[k].ns=by[k].ns;tr[k].nr=by[k].nr;tr[k].ev=by[k].ev}});saveTr();
+}
+var wE=null;
+function watch(e){
+  wE=e;drawScan();
+  var w=$('sw'),v=document.createElement('video'),lb=document.createElement('p');w.innerHTML='';lb.id='swl';lb.textContent='▶ Watching: '+e.at.toLocaleString()+' (the clip starts 6 s before this moment)';w.appendChild(lb);v.controls=true;v.muted=true;w.appendChild(v);v.style.cssText='width:100%;background:#000;border-radius:8px;margin-top:8px';
+  urlOf(e.f).then(function(u){v.src=u;ready(v,function(){v.currentTime=Math.max(0,e.t-6);v.play();v.addEventListener('timeupdate',function(){if(v.currentTime>=e.t+4)v.pause()})})});
+}
+function drawScan(){
+  var t=$('st');t.innerHTML='<tr><th>Time</th><th>Result</th><th></th></tr>';
+  evs.forEach(function(e){
+    var tr_=document.createElement('tr');if(e===wE)tr_.className='on';var l=e.v?LBL[e.v]||LBL.uncertain:e.k==='sub'?['Submitted: cursor on Submit, output changed','ok']:e.k==='rl'?['Reloaded/skipped: cursor on browser Refresh, output changed','bad']:['Unclear: output changed, cursor on neither button',''];
+    [e.at.toLocaleString(),l[0]+(e.why?': '+e.why:'')+(e.ds!=null||e.dr!=null?' ('+[e.ds!=null?'Submit '+e.ds.toFixed(1)+' s before':'',e.dr!=null?'Refresh '+e.dr.toFixed(1)+' s before':''].filter(Boolean).join(', ')+')':'')].forEach(function(x){var c=document.createElement('td');c.textContent=x;tr_.appendChild(c)});
+    var td=document.createElement('td'),b=document.createElement('button');b.className='alt';b.style.margin='0';b.textContent=e===wE?'▶ Watching':'Watch';b.addEventListener('click',function(){watch(e)});td.appendChild(b);tr_.appendChild(td);t.appendChild(tr_);
+  });
+}
+$('scan').addEventListener('click',function(){wE=null;$('sw').innerHTML='';
+  var p=picked().sort(function(a,b){return a.start-b.start});if(!p.length||!rdy()||busy)return;
+  busy=true;cancel=false;lock(true);evs=[];var thr=(+$('thr').value||6)/100;
+  p.reduce(function(c,f,i){return c.then(function(){
+    if(cancel)return;prog('Scanning file '+(i+1)+' of '+p.length+'. Keep this tab open and visible.',i/p.length*100);
+    return scanFile(f,thr,function(fr){prog(null,(i+fr)/p.length*100)}).then(function(r){
+      if(r.warn)$('sinfo').textContent=f.name+': '+r.warn+'. Check the box positions, or whether this recording shows the cursor.';r.forEach(function(x){evs.push({f:f,t:x.t,k:x.k,ds:x.ds,dr:x.dr,at:new Date(f.start.getTime()+x.t*1000)})});
+      if(tr[f.name]){tr[f.name].sc=1;tr[f.name].ns=0;tr[f.name].nr=0;tr[f.name].ev=[]}fileMark();drawScan();draw()
+    },function(e){$('sinfo').textContent='Skipped '+f.name+': '+e.message});
+  })},Promise.resolve()).then(function(){busy=false;lock(false);sum('Scan done. ');progDone((cancel?'Scan cancelled. ':'Scan finished. ')+'Unclear ones can be checked with 3. Double-check with AI.')});
+});
+$('ver').addEventListener('click',function(){
+  if(busy)return;busy=true;cancel=false;lock(true);var stop=false,groups={},done=0,tot=0,jobs=0,jn=0;
+  evs.forEach(function(e){if(e.k==='unk'&&(!e.v||e.v==='error')){(groups[e.f.name]=groups[e.f.name]||[]).push(e);tot++}});
+  Object.keys(groups).forEach(function(k){jobs+=Math.ceil(groups[k].length/4)});
+  if(!tot){busy=false;lock(false);progDone('Nothing left to verify.');return}
+  prog('Starting AI check of '+tot+' moments…',0);
+  Object.keys(groups).reduce(function(c,nm){return c.then(function(){
+    var list=groups[nm],f=list[0].f,chunks=[];if(stop||cancel)return;
+    for(var i=0;i<list.length;i+=4)chunks.push(list.slice(i,i+4));
+    prog('Loading video…',jn/jobs*100);
+    return loadVideo(f).then(function(v){
+      return chunks.reduce(function(c2,ch){return c2.then(function(){
+        if(stop||cancel)return;var body=[];jn++;
+        ch.forEach(function(e){e.v='checking'});drawScan();
+        prog('AI check: batch '+jn+' of '+jobs+' ('+done+' of '+tot+' moments done). Each batch takes 10 to 20 seconds.',(jn-1)/jobs*100);
+        return ch.reduce(function(c3,e,k){return c3.then(function(){return grabFrames(v,e.t,f.dur,[-4,-1,2]).then(function(fr){body.push({id:k,frames:fr})})})},Promise.resolve())
+          .then(function(){return new Promise(function(r){setTimeout(r,4000)})})
+          .then(function(){return callBody({events:body})})
+          .then(function(d){(d.results||[]).forEach(function(r){var e=ch[r.id];if(e){e.v=r.verdict;e.why=r.reason}});ch.forEach(function(e){if(e.v==='checking'){e.v='uncertain';e.why='No answer returned'}});done+=ch.length;drawScan();sum('Verifying. ')},
+            function(er){var m=String((er&&er.message)||er);if(/limit/i.test(m))stop=true;ch.forEach(function(e){e.v='error';e.why=m.slice(0,100)});done+=ch.length;drawScan()});
+      })},Promise.resolve());
+    },function(er){list.forEach(function(e){e.v='error';e.why=String(er.message)});drawScan()});
+  })},Promise.resolve()).then(function(){busy=false;lock(false);var m=stop?'Stopped at the free AI limit. Press Verify again later; it continues where it stopped.':cancel?'Cancelled.':'AI check finished.';fileMark();draw();sum(m+' ');progDone(m)});
+});
+draw();
+})();
+</script>
+</body>
+</html>

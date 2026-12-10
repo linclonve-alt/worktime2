@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Record</title>
+<meta name="claude:search" content="A minimal screen recording page for one worker. Agree to a short notice, press one big Record button, and video is saved in five-minute parts and uploaded. A date-sorted history shows each part and whether the admin downloaded or deleted it.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#f4f5f2;--panel:#fff;--ink:#1d2421;--muted:#66726b;--line:#d8ddd8;--accent:#1f6f54;--rec:#c0392b;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#141a17;--panel:#1d2521;--ink:#e6ece8;--muted:#92a099;--line:#2f3a35;--accent:#4cc79a;--rec:#ff6b5c}}
+:root[data-theme="dark"]{--bg:#141a17;--panel:#1d2521;--ink:#e6ece8;--muted:#92a099;--line:#2f3a35;--accent:#4cc79a;--rec:#ff6b5c}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;min-height:100vh;background:var(--bg);color:var(--ink);font:16px/1.5 "Segoe UI",system-ui,sans-serif;display:flex;align-items:center;justify-content:center;padding:16px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:28px;max-width:460px;width:100%}
+h1{font:600 22px/1.25 Georgia,serif;margin:0 0 10px}h2{font:600 17px/1.3 Georgia,serif;margin:0}
+p{margin:0 0 12px}.muted{color:var(--muted);font-size:14px}.err{color:var(--rec)}
+label{display:block;font-size:14px;margin:12px 0 4px}
+input[type=text],input[type=date]{padding:9px 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font:inherit}
+#name{width:100%}
+.chk{display:flex;gap:8px;align-items:flex-start;font-size:14px;margin:14px 0 18px}.chk input{margin-top:4px}
+.go{width:100%;padding:11px;border-radius:8px;border:0;background:var(--accent);color:#fff;font:600 16px "Segoe UI",system-ui,sans-serif;cursor:pointer}
+.go:disabled{opacity:.45;cursor:not-allowed}
+:is(input,button):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#app{text-align:center}
+#rb{width:132px;height:132px;border-radius:50%;border:6px solid var(--line);background:var(--panel);color:var(--ink);font:600 18px "Segoe UI",system-ui,sans-serif;cursor:pointer;margin:18px 0 14px;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+#rb::before{content:"";width:16px;height:16px;border-radius:50%;background:var(--rec)}
+#rb.on{border-color:var(--rec);background:var(--rec);color:#fff;animation:pulse 1.6s infinite}
+#rb.on::before{background:#fff;border-radius:3px}
+@keyframes pulse{50%{box-shadow:0 0 0 10px rgba(192,57,43,.18)}}
+@media (prefers-reduced-motion:reduce){#rb.on{animation:none}}
+#state{font-weight:600;margin:8px 0 2px}#state.rec{color:var(--rec)}
+#timer{font:600 22px Consolas,"Courier New",monospace;min-height:32px}
+.hist{text-align:left;margin-top:22px;padding-top:16px;border-top:1px solid var(--line)}
+.hb{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin:8px 0}
+.hb button{padding:6px 12px;border-radius:6px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:inherit;font-size:14px;cursor:pointer}
+#sum{font-size:14px;margin:0 0 6px}
+#log{font-size:13px;max-height:300px;overflow-y:auto}
+.lg{display:flex;gap:8px;justify-content:space-between;align-items:center;padding:6px 0;border-top:1px solid var(--line)}
+.lg small{display:block;color:var(--muted)}.lg b{text-align:right;font-weight:600}
+.lg.ok b,.lg.dl b{color:var(--accent)}.lg.fail b{color:var(--rec)}.lg.gone{color:var(--muted)}.lg.gone b{color:var(--muted)}
+</style>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+</head>
+<body>
+
+<div class="card" id="gate">
+  <h1>Before you start</h1>
+  <p>While you press Record, your screen is recorded. The recording is uploaded to <span id="co"></span> and reviewed only around the moments you submit tasks, by a person and by an automated AI check. Screenshots from those moments are sent to a third-party AI service (Google) for that check, which may use them to improve its products. You choose which screen to share and can stop at any time.</p>
+  <label for="name">Your name</label>
+  <input type="text" id="name" autocomplete="name">
+  <label class="chk"><input type="checkbox" id="ok"><span>I have read this and agree to be recorded while working.</span></label>
+  <button class="go" id="agree" disabled>Agree and continue</button>
+</div>
+
+<div class="card" id="app" hidden>
+  <p class="muted">Hi, <span id="who"></span></p>
+  <button id="rb" aria-live="polite">Record</button>
+  <div id="timer"></div>
+  <div id="state">Not recording yet.</div>
+  <p class="muted" id="msg">Choose your entire screen when asked.</p>
+
+  <section class="hist">
+    <h2>History</h2>
+    <div class="hb"><input type="date" id="day" aria-label="Day"><button id="sort">Newest first</button></div>
+    <p id="sum" class="muted"></p>
+    <div id="log"></div>
+  </section>
+</div>
+
+<script>
+/* ===== Admin: fill these in (see setup notes). Leave as is to save files to Downloads only. ===== */
+var COMPANY="your company";
+var SEGMENT_MIN=5;
+var FPS=15; // frames per second. Higher catches very short screens such as the reload page (0.1 to 0.5 s)
+var VIDEO_KBPS=300; // lower = smaller files, higher = easier for the AI check to read small text (200 to 500)
+var SUPABASE_URL="https://nsvjyassusxuhkylqzzj.supabase.co";
+var SUPABASE_KEY="sb_publishable_-hLEizPvaMVsh1uICs9Rfg_0ICY0cRG";
+/* ================================================================================================ */
+(function(){
+function $(i){return document.getElementById(i)}
+function pad(n){return n<10?'0'+n:''+n}
+function hm(d){return pad(d.getHours())+':'+pad(d.getMinutes())}
+function hms(d){return hm(d)+':'+pad(d.getSeconds())}
+function dk(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())}
+function stamp(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())+'_'+pad(d.getHours())+'-'+pad(d.getMinutes())+'-'+pad(d.getSeconds())}
+function fmtDur(s){if(s<60)return Math.round(s)+' s';var h=Math.floor(s/3600),m=Math.round(s%3600/60);if(m===60){h++;m=0}return h?h+' h '+m+' min':m+' min'}
+function msg(t,bad){$('msg').textContent=t;$('msg').className='muted'+(bad?' err':'')}
+$('co').textContent=COMPANY;
+
+var cloud=false,sb=null;
+try{if(typeof supabase!=='undefined'&&SUPABASE_URL.indexOf('YOUR_')!==0){sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{storageKey:'sb-worker-session'}});cloud=true}}catch(e){}
+
+var name='',sortDir=-1;
+try{$('name').value=localStorage.getItem('rec_name')||'';$('ok').checked=localStorage.getItem('rec_ok')==='1'}catch(e){}
+function gate(){$('agree').disabled=!($('name').value.trim()&&$('ok').checked)}
+$('name').addEventListener('input',gate);$('ok').addEventListener('change',gate);gate();
+$('agree').addEventListener('click',function(){
+  name=$('name').value.trim();try{localStorage.setItem('rec_name',name);localStorage.setItem('rec_ok','1')}catch(e){}
+  $('who').textContent=name;$('gate').hidden=true;$('app').hidden=false;$('day').value=dk(new Date());draw();
+});
+
+var stream=null,rec=null,active=false,seg=null,tick=null,t0=0,part=0,segStart=null,chunks=[],pending=0;
+
+function local(blob,fn){var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=fn;document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(a.href)},60000)}
+var logs=[];
+try{logs=JSON.parse(localStorage.getItem('rec_log')||'[]').map(function(x){x.at=new Date(x.at);if(x.st==='up'){x.st='fail';x.err='Page closed before the upload finished'}return x})}catch(e){}
+function persist(){try{localStorage.setItem('rec_log',JSON.stringify(logs.slice(0,300).map(function(e){return{fn:e.fn,size:e.size,st:e.st,at:e.at,err:e.err,part:e.part}})))}catch(x){}}
+function ship(blob,fn,pn){
+  var e={fn:fn,size:blob.size,st:'up',at:new Date(),blob:blob,part:pn};logs.unshift(e);
+  if(!cloud){local(blob,fn);e.st='local';e.blob=null;draw();return}
+  send(e);
+}
+function send(e){
+  e.st='up';e.err='';pending++;draw();
+  sb.auth.getSession().then(function(r){if(r.data&&r.data.session)return;return sb.auth.signInAnonymously().then(function(x){if(x.error)throw x.error})})
+   .then(function(){return sb.storage.from('recordings').upload(e.fn,e.blob,{contentType:'video/webm'})})
+   .then(function(r){if(r.error)throw r.error;e.st='ok';e.blob=null})
+   .catch(function(er){
+     var m=String((er&&er.message)||'unknown');
+     if(/already exists|duplicate/i.test(m)){e.st='ok';e.blob=null;return}
+     console.error(er);e.st='fail';e.err=m.slice(0,70);if(!e.saved){e.saved=true;local(e.blob,e.fn)}})
+   .then(function(){pending--;draw()});
+}
+
+/* ===== History: this page's uploads plus the admin's downloaded/deleted trace (same browser) ===== */
+var RX=/^(.+)_(\d{4})-(\d{2})-(\d{2})_(\d{2})-(\d{2})-(\d{2})_p(\d+)_d(\d+)\.webm$/;
+function items(){
+  var m={},tr={};try{tr=JSON.parse(localStorage.getItem('rec_trace_v1')||'{}')}catch(e){}
+  function add(fn){var x=fn.match(RX);if(!x)return null;return m[fn]=m[fn]||{fn:fn,start:new Date(+x[2],x[3]-1,+x[4],+x[5],+x[6],+x[7]),dur:+x[9],part:+x[8],size:0}}
+  Object.keys(tr).forEach(function(k){var i=add(k);if(i){i.size=tr[k].size||0;i.dl=tr[k].dlAt;i.del=tr[k].delAt}});
+  logs.forEach(function(e){var i=add(e.fn);if(i){i.size=e.size;i.e=e}});
+  return Object.keys(m).map(function(k){return m[k]});
+}
+function stOf(i){
+  if(i.del)return[(i.dl?'Downloaded '+hm(new Date(i.dl))+', deleted ':'Deleted ')+hm(new Date(i.del)),'gone'];
+  if(i.dl)return['Downloaded '+hm(new Date(i.dl)),'dl'];
+  var e=i.e;if(!e||e.st==='ok')return['✓ Uploaded','ok'];
+  return e.st==='up'?['Uploading…','up']:e.st==='local'?['Saved to Downloads','ok']:['✗ Failed: '+(e.err||''),'fail'];
+}
+function draw(){
+  var day=$('day').value||dk(new Date());
+  var L=items().filter(function(i){return dk(i.start)===day}).sort(function(a,b){return (a.start-b.start)*sortDir});
+  var bytes=0,secs=0,bad=0;L.forEach(function(i){bytes+=i.size;secs+=i.dur;if(i.e&&i.e.st==='fail')bad++});
+  $('sum').textContent=L.length?L.length+' part'+(L.length===1?'':'s')+', '+(bytes/1048576).toFixed(1)+' MB, '+fmtDur(secs)+' recorded'+(bad?', '+bad+' failed':''):'No recordings on this day.';
+  $('sort').textContent=sortDir<0?'Newest first':'Oldest first';
+  var G=$('log');G.innerHTML='';
+  L.forEach(function(i){
+    var st=stOf(i),d=document.createElement('div'),l=document.createElement('span'),r=document.createElement('b');d.className='lg '+st[1];
+    l.textContent=i.start.toLocaleDateString()+' - '+hms(i.start);
+    var sm=document.createElement('small');sm.textContent='part '+i.part+', '+(i.size/1048576).toFixed(1)+' MB, '+fmtDur(i.dur);l.appendChild(sm);
+    r.textContent=st[0];d.appendChild(l);d.appendChild(r);
+    if(i.e&&i.e.st==='fail'&&i.e.blob){var b=document.createElement('button');b.textContent='Retry';b.className='go';b.style.cssText='width:auto;padding:3px 10px;font-size:13px';b.addEventListener('click',function(){send(i.e)});d.appendChild(b)}
+    G.appendChild(d);
+  });
+  persist();tickUI();
+}
+$('day').addEventListener('change',draw);
+$('sort').addEventListener('click',function(){sortDir=-sortDir;draw()});
+window.addEventListener('storage',draw);
+setInterval(function(){if(!$('app').hidden)draw()},30000);
+
+function tickUI(){
+  var s=$('state'),bad=logs.some(function(e){return e.st==='fail'});
+  if(active){var left=Math.max(0,SEGMENT_MIN*60-Math.floor((Date.now()-segStart)/1000));s.className='rec';s.textContent='● Recording part '+(part+1)+'. It saves and uploads in '+pad(Math.floor(left/60))+':'+pad(left%60)+'.'+(pending?' Uploading the previous part…':'')}
+  else{s.className='';s.textContent=pending?'Stopped. Uploading the last part. Keep this page open.':!logs.length?'Not recording yet.':bad?'Stopped. Some uploads failed, see below.':!cloud?'Stopped. Files were saved to Downloads.':'Stopped. Everything is uploaded.'}
+}
+function save(){
+  if(!chunks.length)return;
+  part++;
+  var who=name.replace(/[^\w-]+/g,'_')||'worker';
+  var secs=Math.max(1,Math.round((Date.now()-segStart)/1000));
+  ship(new Blob(chunks,{type:'video/webm'}),who+'_'+stamp(segStart)+'_p'+part+'_d'+secs+'.webm',part);
+}
+function begin(){
+  chunks=[];segStart=new Date();
+  var mt=MediaRecorder.isTypeSupported('video/webm;codecs=vp9')?'video/webm;codecs=vp9':'video/webm';
+  rec=new MediaRecorder(stream,{mimeType:mt,videoBitsPerSecond:VIDEO_KBPS*1000});
+  rec.ondataavailable=function(e){if(e.data&&e.data.size)chunks.push(e.data)};
+  rec.onstop=function(){save();if(active&&stream&&stream.active)begin();else done()};
+  rec.start(1000);
+  seg=setTimeout(function(){if(rec.state==='recording')rec.stop()},SEGMENT_MIN*60000);
+}
+function done(){
+  clearTimeout(seg);clearInterval(tick);
+  if(stream)stream.getTracks().forEach(function(t){t.stop()});
+  stream=null;active=false;$('rb').classList.remove('on');$('rb').textContent='Record';$('timer').textContent='';draw();
+}
+function stopAll(){active=false;clearTimeout(seg);if(rec&&rec.state==='recording')rec.stop();else done()}
+
+function start(){
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getDisplayMedia){msg('This browser cannot record the screen. Use a recent Chrome, Edge or Firefox.',true);return}
+  navigator.mediaDevices.getDisplayMedia({video:{frameRate:FPS,width:{max:1600},height:{max:900},cursor:'always'},audio:false}).then(function(s){
+    stream=s;active=true;part=0;t0=Date.now();$('day').value=dk(new Date());
+    s.getVideoTracks()[0].addEventListener('ended',function(){if(active)stopAll()});
+    $('rb').classList.add('on');$('rb').textContent='Stop';msg('Recording. Keep this tab open.');
+    tick=setInterval(function(){var x=Math.floor((Date.now()-t0)/1000);$('timer').textContent=pad(Math.floor(x/3600))+':'+pad(Math.floor(x%3600/60))+':'+pad(x%60);tickUI()},1000);
+    begin();tickUI();
+  }).catch(function(){msg('Screen sharing was cancelled.',true)});
+}
+$('rb').addEventListener('click',function(){active?stopAll():start()});
+window.addEventListener('beforeunload',function(e){if(active||pending>0){e.preventDefault();e.returnValue=''}});
+})();
+</script>
+</body>
+</html>
