@@ -89,7 +89,7 @@ function msg(t,bad){$('msg').textContent=t;$('msg').className='muted'+(bad?' err
 $('co').textContent=COMPANY;
 
 var cloud=false,sb=null;
-try{if(typeof supabase!=='undefined'&&SUPABASE_URL.indexOf('YOUR_')!==0){sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{storageKey:'sb-worker-session-'+SUPABASE_URL.split('//')[1].split('.')[0]}});cloud=true}}catch(e){}
+try{if(typeof supabase!=='undefined'&&SUPABASE_URL.indexOf('YOUR_')!==0){sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{storageKey:'sb-worker-session-'+(SUPABASE_URL.split('//')[1]||'local').split('.')[0]}});cloud=true}}catch(e){}
 
 var name='',sortDir=-1;
 try{$('name').value=localStorage.getItem('rec_name')||'';$('ok').checked=localStorage.getItem('rec_ok')==='1'}catch(e){}
@@ -104,8 +104,8 @@ var stream=null,rec=null,active=false,seg=null,tick=null,t0=0,part=0,segStart=nu
 
 function local(blob,fn){var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=fn;document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(a.href)},60000)}
 var logs=[];
-try{logs=JSON.parse(localStorage.getItem('rec_log')||'[]').map(function(x){x.at=new Date(x.at);if(x.st==='up'){x.st='fail';x.err='Page closed before the upload finished'}return x})}catch(e){}
-function persist(){try{localStorage.setItem('rec_log',JSON.stringify(logs.slice(0,300).map(function(e){return{fn:e.fn,size:e.size,st:e.st,at:e.at,err:e.err,part:e.part}})))}catch(x){}}
+try{logs=JSON.parse(localStorage.getItem('rec_log_'+(SUPABASE_URL.split('//')[1]||'local').split('.')[0])||'[]').map(function(x){x.at=new Date(x.at);if(x.st==='up'){x.st='fail';x.err='Page closed before the upload finished'}return x})}catch(e){}
+function persist(){try{localStorage.setItem('rec_log_'+(SUPABASE_URL.split('//')[1]||'local').split('.')[0],JSON.stringify(logs.slice(0,300).map(function(e){return{fn:e.fn,size:e.size,st:e.st,at:e.at,err:e.err,part:e.part}})))}catch(x){}}
 function ship(blob,fn,pn){
   var e={fn:fn,size:blob.size,st:'up',at:new Date(),blob:blob,part:pn};logs.unshift(e);
   if(!cloud){local(blob,fn);e.st='local';e.blob=null;draw();return}
@@ -126,7 +126,7 @@ function send(e){
 /* ===== History: this page's uploads plus the admin's downloaded/deleted trace (same browser) ===== */
 var RX=/^(.+)_(\d{4})-(\d{2})-(\d{2})_(\d{2})-(\d{2})-(\d{2})_p(\d+)_d(\d+)\.webm$/;
 function items(){
-  var m={},tr={};try{tr=JSON.parse(localStorage.getItem('rec_trace_v1')||'{}')}catch(e){}
+  var m={},tr={};try{tr=JSON.parse(localStorage.getItem('rec_trace_v1_'+(SUPABASE_URL.split('//')[1]||'local').split('.')[0])||'{}')}catch(e){}
   function add(fn){var x=fn.match(RX);if(!x)return null;return m[fn]=m[fn]||{fn:fn,start:new Date(+x[2],x[3]-1,+x[4],+x[5],+x[6],+x[7]),dur:+x[9],part:+x[8],size:0}}
   Object.keys(tr).forEach(function(k){var i=add(k);if(i){i.size=tr[k].size||0;i.dl=tr[k].dlAt;i.del=tr[k].delAt}});
   logs.forEach(function(e){var i=add(e.fn);if(i){i.size=e.size;i.e=e}});

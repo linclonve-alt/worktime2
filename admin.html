@@ -121,13 +121,13 @@ function mbOf(b){return b/1048576}
 function fmtMB(b){var m=mbOf(b);return m>=1000?(m/1024).toFixed(2)+' GB':m.toFixed(1)+' MB'}
 function fmtDur(s){if(s<60)return Math.round(s)+' s';var h=Math.floor(s/3600),m=Math.round(s%3600/60);if(m===60){h++;m=0}return h?h+' h '+m+' min':m+' min'}
 if(typeof supabase==='undefined'||SUPABASE_URL.indexOf('YOUR_')===0){$('lerr').textContent='Supabase is not set up. Check SUPABASE_URL and SUPABASE_KEY in this file.';return}
-var sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{storageKey:'sb-admin-session-'+SUPABASE_URL.split('//')[1].split('.')[0]}});
+var sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{storageKey:'sb-admin-session-'+(SUPABASE_URL.split('//')[1]||'local').split('.')[0]}});
 var B='recordings',files=[],byName={},cbs=[],poll=null;
 var RX=/^(.+)_(\d{4})-(\d{2})-(\d{2})_(\d{2})-(\d{2})-(\d{2})_p(\d+)_d(\d+)\.webm$/;
 var day=dk(new Date()),sk='start',sd=-1,flt='all';
 
 /* ===== Trace: a text record of every recording, kept after the video is deleted ===== */
-var TK='rec_trace_v1',tr={};
+var TK='rec_trace_v1_'+(SUPABASE_URL.split('//')[1]||'local').split('.')[0],tr={};
 try{tr=JSON.parse(localStorage.getItem(TK)||'{}')}catch(e){tr={}}
 function saveTr(){try{localStorage.setItem(TK,JSON.stringify(tr))}catch(e){}}
 function inS(t){return!!byName[t.fn]}
